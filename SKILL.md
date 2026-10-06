@@ -1,7 +1,7 @@
 ---
 name: multilingual-audio-replacement
 description: re-dub video/audio into another language by voice cloning
-version: 1.1.1
+version: 1.2.0
 author: vokasug, Hermes Agent
 license: MIT
 platforms: [macos]
@@ -81,15 +81,15 @@ uv pip install --python .venv/bin/python \
      You must be able to name WHERE the language came from; never default from
      habit ("it's usually Russian"). A wrong language corrupts ref_text and the
      whole clone.
-   - **Main pass — the skill's VAD pipeline** (model auto-selected by language:
-     ru → podlodka q8, everything else → large-v3-turbo-8bit):
-     ```bash
-     ~/.local/share/uv/tools/mlx-whisper/bin/python \
-       $HERMES_HOME/skills/media/mlx-whisper/scripts/vad_transcribe.py full_audio.wav \
-       --language <code> --no-correct --debug-segments
-     ```
+   - **Main pass — the mlx-whisper skill's VAD pipeline**: load that skill
+     (`skill_view media/mlx-whisper`) and run the transcription command from its
+     Quick Reference with `full_audio.wav --language <code> --no-correct
+     --debug-segments` (model auto-selected by language: ru → podlodka q8,
+     everything else → large-v3-turbo-8bit). Commands and script paths come from
+     that skill's own doc only — this skill never calls foreign scripts directly.
      Consume `~/result-mlx-whisper/YYYY-MM-DD_full_audio.segments.json` — one
-     `{start, end, text, logprob}` per speech segment (seconds). The MD next to it
+     `{start, end, text, logprob}` per speech segment (seconds; artifact contract —
+     in the mlx-whisper skill's "Выходные артефакты" section). The MD next to it
      is a by-product; ignore it.
    - **When in doubt, cross-check with a second model** (e.g. the fp16 folder via
      `--model`): agreement between two models is the strongest signal; otherwise
