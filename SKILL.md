@@ -1,7 +1,7 @@
 ---
 name: multilingual-audio-replacement
 description: re-dub video/audio into another language by voice cloning
-version: 1.1.0
+version: 1.1.1
 author: vokasug, Hermes Agent
 license: MIT
 platforms: [macos]
@@ -85,7 +85,7 @@ uv pip install --python .venv/bin/python \
      ru → podlodka q8, everything else → large-v3-turbo-8bit):
      ```bash
      ~/.local/share/uv/tools/mlx-whisper/bin/python \
-       ~/.hermes/skills/media/mlx-whisper/scripts/vad_transcribe.py full_audio.wav \
+       $HERMES_HOME/skills/media/mlx-whisper/scripts/vad_transcribe.py full_audio.wav \
        --language <code> --no-correct --debug-segments
      ```
      Consume `~/result-mlx-whisper/YYYY-MM-DD_full_audio.segments.json` — one

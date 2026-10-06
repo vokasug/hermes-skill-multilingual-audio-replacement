@@ -62,7 +62,7 @@
 ### 1. Скилл mlx-whisper (STT)
 
 ```bash
-git clone https://github.com/vokasug/hermes-skill-mlx-whisper ~/.hermes/skills/media/mlx-whisper
+git clone https://github.com/vokasug/hermes-skill-mlx-whisper $HERMES_HOME/skills/media/mlx-whisper
 ```
 
 Затем выполните «Установка на чистый Mac» из README того репозитория: uv-инструмент `mlx-whisper`, модели (podlodka-turbo q8 для ru, large-v3-turbo-8bit для остальных языков), VAD-окружение.
