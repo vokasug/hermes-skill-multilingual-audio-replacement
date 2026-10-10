@@ -82,11 +82,12 @@ uv pip install --python .venv/bin/python \
      habit ("it's usually Russian"). A wrong language corrupts ref_text and the
      whole clone.
    - **Main pass — the mlx-whisper skill's VAD pipeline**: load that skill
-     (`skill_view media/mlx-whisper`) and run the transcription command from its
-     Quick Reference with `full_audio.wav --language <code> --no-correct
-     --debug-segments` (model auto-selected by language: ru → podlodka q8,
-     everything else → large-v3-turbo-8bit). Commands and script paths come from
-     that skill's own doc only — this skill never calls foreign scripts directly.
+     (`skill_view media/mlx-whisper`) and run the launch command its doc specifies
+     for multilingual-audio-replacement (single `--for` flag, section "Запуск под
+     скиллы-потребители"; model auto-selected by language) with
+     `full_audio.wav --language <code>`. Commands, flags and script paths come from
+     that skill's own doc only — this skill never calls foreign scripts directly and
+     does not re-specify them here.
      Consume `~/result-mlx-whisper/YYYY-MM-DD_full_audio.segments.json` — one
      `{start, end, text, logprob}` per speech segment (seconds; artifact contract —
      in the mlx-whisper skill's "Выходные артефакты" section). The MD next to it
