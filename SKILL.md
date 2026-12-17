@@ -1,7 +1,7 @@
 ---
 name: multilingual-audio-replacement
-description: re-dub video/audio into another language by voice cloning
-version: 1.2.0
+description: re-dub video/audio into another language with native voices
+version: 2.0.0
 author: vokasug, Hermes Agent
 license: MIT
 platforms: [macos]
@@ -15,9 +15,10 @@ metadata:
 
 End-to-end re-dubbing of a video or audio file into another language: transcribe the
 original speech, separate voice from background with a MelBand RoFormer model (music
-and ambience stay untouched), translate the lines, synthesize them with a voice cloned
-from the original speaker (Qwen3-TTS via mlx-audio), and mix the result back onto the
-original timeline. Everything runs locally on Apple Silicon; no cloud services.
+and ambience stay untouched), translate the lines, synthesize them with NATIVE
+target-language voices assigned per speaker (Qwen3-TTS via mlx-audio), and mix the
+result back onto the original timeline. Everything runs locally on Apple Silicon;
+no cloud services.
 
 Works for video (MP4/MOV, video stream is copied without re-encoding) and for
 audio-only files (WAV/MP3/M4A).
@@ -25,12 +26,41 @@ audio-only files (WAV/MP3/M4A).
 ## When to Use
 
 - "Переозвучь это видео на русский / английский / ..." keeping the original background
-- Replace speech in a clip with the SAME voice speaking another language
-- Replace speech with a DIFFERENT provided voice — e.g. a native target-language
-  speaker sample (often sounds more natural than a cross-lingual clone)
+- Replace speech in a clip with native speaker voices (single- or multi-speaker)
+- Replace speech with a user-provided voice sample
 - Produce a voice-free background track (karaoke-style) from any recording
 - Don't use for: burned-in subtitles without audio replacement (use
   `translated-video-subtitles`), or simple transcription only (use `mlx-whisper`).
+
+## Voice policy (hard rule — check before anything else)
+
+**The delivered speech MUST be synthesized from a reference spoken by a NATIVE
+speaker of the TARGET language.** Never ship a cross-lingual clone of the source
+speaker as the result. Cloning preserves the source speaker's phonetics, not just
+timbre: an English speaker cloned into Russian produced heavily accented,
+unpleasant speech that native listeners rejected (real production failure from
+ignoring this rule). "Keep the original voice" is not a valid default for dubbing.
+
+- **One native voice per source speaker.** Multi-speaker recordings get a distinct
+  native voice for each speaker, matched by gender, age, pitch and energy. Using
+  one voice for everybody destroys dialogue and is a failure.
+- **Exception** — keeping the source speaker's voice across languages is allowed
+  only when the user explicitly asks for that after being warned the result will
+  carry a foreign accent. It is a labelled exception, never a silent default.
+- **Reference sources, in order of preference:** (1) a sample provided by the user
+  or the target-language voice library `~/.hermes/tts/*.wav`; (2) public-domain or
+  CC-licensed narration (e.g. LibriVox readers in the target language, modern
+  non-fiction reads); (3) other licensed material, recording the provenance.
+  Prefer professional, expressive narration over phone memos or casual voice
+  messages.
+- **Reference acceptance gate** (all required): native target-language speaker
+  confirmed by provenance (not by guessing); 3–10 s of a single clean voice, no
+  music/noise/reverb; `ref_text` = exact target-language transcript verified with
+  the RAW STT CLI and word timestamps; stored with its provenance in the workspace
+  (`voices/<speaker>.wav`, `voices.json`).
+- **Audition before the full run.** Synthesize the first 2–3 lines with every
+  candidate voice, transcribe them in the target language (must match), confirm
+  each voice sounds natural; only then synthesize the rest.
 
 ## Prerequisites (clean Mac setup)
 
@@ -119,34 +149,39 @@ uv pip install --python .venv/bin/python \
    ```
    Completion: `(other)` stem transcribes to nothing in the source language.
 
-4. **Build the cloning reference.** Two options:
-   - **Clone the original speaker** — cut the reference from the `(vocals)` stem
-     (never from the raw mix — music bleed ruins the clone). Cut each speech
-     segment with ~0.2–0.25 s padding (VAD-path segment starts can lag the true
-     onset by up to ~0.6 s; a 0.1 s padding clips word attacks), concat in order,
-     boost level, resample to 24 kHz mono. `ref_text` must be the EXACT
-     transcript of the concatenated
-     segments, in the same order, in the SOURCE language. A wrong ref_text
-     silently degrades the clone.
-   - **Clone a provided voice sample** (often the better result): a 3-10 s
-     recording of a NATIVE speaker of the TARGET language gives more natural
-     prosody, rhythm and phonetics than a cross-lingual clone of the source
-     speaker. Transcribe the sample with the RAW CLI (forced language, word
-     timestamps — never vad_transcribe: its VAD can silently drop quiet speech
-     in a short sample and desync ref_text from the audio), cut a
-     clean 3-10 s span, resample to 24 kHz mono; `ref_text` = exact transcript
-     of that span in the TARGET language. Works for multiple voices in one
-     task: keep the same translations, re-synthesize per voice, deliver one
-     output file per voice.
+4. **Identify speakers and build NATIVE voice references.** See the Voice policy:
+   the source speaker is never cloned across languages.
+   - **Speaker count and turns.** Whisper does not diarize. Derive turns from the
+     source: per-sentence voice similarity / pitch (F0) clusters cross-checked
+     against transcript turn cues (`Thanks, Sam`, `My name is ...`, handovers,
+     direct address) and, when in doubt, by inspecting the `(vocals)` stem.
+     Every line gets a speaker id in `speakers.json` (`idx -> speaker`);
+     boundaries are verified, never guessed.
+   - **One reference per speaker, in the TARGET language.** Pick 3–10 s of clean,
+     single-speaker speech from a native target-language source (user sample,
+     `~/.hermes/tts/*.wav`, public-domain narration such as LibriVox, or another
+     licensed recording), cut it, resample to 24 kHz mono and normalise the
+     level. Transcribe the span with the RAW CLI and word timestamps — never
+     vad_transcribe: its VAD can silently drop quiet speech in a short sample and
+     desync `ref_text` from the audio. `ref_text` is the EXACT transcript of that
+     span in the TARGET language.
+   - **Match and record.** Same gender, similar age/pitch/energy; DISTINCT voices
+     for distinct speakers (host ≠ guest). Store `voices/<speaker>.wav` and
+     `voices.json` (`speaker`, `ref`, `ref_text`, `source_url`, `license`).
    ```bash
-   # reference from the (vocals) stem:
-   ffmpeg -y -v error -i "sep/full_audio_(vocals)_vocals_mel_band_roformer.wav" \
-     -filter_complex "[0:a]atrim=START1:END1,asetpts=PTS-STARTPTS[s1];\
-[0:a]atrim=START2:END2,asetpts=PTS-STARTPTS[s2];\
-[s1][s2]concat=n=2:v=0:a=1,volume=2.0[out]" \
-     -map "[out]" -ac 1 -ar 24000 ref.wav
+   # cut a native reference (example: public-domain LibriVox narration):
+   ffmpeg -y -v error -ss START -to END -i voices/raw/reader.mp3 \
+     -af "volume=2.0" -ac 1 -ar 24000 voices/speaker1.wav
    ```
-   Completion: ref.wav is 3-10 s of clean speech; transcript verified against it.
+   - **Audition before the full run.** Synthesize 2–3 representative lines per
+     voice with `scripts/clone_tts.py`, transcribe them in the target language
+     (must match the script), and confirm natural sound. When the user is
+     available, send a short sample for a listen before synthesizing the rest.
+   - **Forbidden:** cloning the source speaker's voice into the target language
+     (except the explicit opt-in exception in the Voice policy) and using one
+     voice for all speakers.
+   Completion: `speakers.json` + `voices.json`; every reference passes the
+   acceptance gate; every voice auditioned.
 
 5. **Group segments into sentences, then translate.** Whisper segments are
    pause-based FRAGMENTS of sentences; dubbing each fragment as its own TTS line
@@ -165,20 +200,22 @@ uv pip install --python .venv/bin/python \
    sentence count.
    Completion: every line's estimated duration fits its window.
 
-6. **Synthesize with the cloned voice.** Use `scripts/clone_tts.py` (one process,
-   model loaded once for all lines):
+6. **Synthesize with the native voice, per speaker.** Use `scripts/clone_tts.py`
+   (one process per voice, model loaded once per run; group lines by speaker):
    ```bash
    .venv/bin/python <SKILL_DIR>/scripts/clone_tts.py \
      --model mlx-community/Qwen3-TTS-12Hz-1.7B-Base-8bit \
-     --ref ref.wav --ref-text "<exact source transcript>" \
+     --ref voices/speaker1.wav --ref-text "<exact TARGET-language transcript>" \
      --language Russian \
      --lines '{"line1.wav": "Первая фраза.", "line2.wav": "Вторая фраза."}'
    ```
-   `--language` takes the English language name ("Russian", "English", ...);
-   Qwen3-TTS supports Chinese, English, Japanese, Korean, German, French, Russian,
-   Portuguese, Spanish, Italian. If the installed mlx-audio version rejects the kwarg
-   (TypeError), the script retries without it.
-   Completion: one wav per line at the model's sample rate (24 kHz).
+   `--ref-text` is the transcript of the reference in the TARGET language (it is
+   not the source dialogue). `--language` takes the English language name
+   ("Russian", "English", ...); Qwen3-TTS supports Chinese, English, Japanese,
+   Korean, German, French, Russian, Portuguese, Spanish, Italian. If the installed
+   mlx-audio version rejects the kwarg (TypeError), the script retries without it.
+   Completion: one wav per line at the model's sample rate (24 kHz), each speaker
+   synthesized with its own assigned voice.
 
 7. **Trim TTS edge silence and check fit.** TTS output has lead/tail padding.
    Trim the START hard but the TAIL gently: a symmetric aggressive cut clips the
@@ -191,14 +228,17 @@ uv pip install --python .venv/bin/python \
 areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,afade=t=in:d=0.06,areverse" \
      lineN_trim.wav
    ```
-   `ffprobe` each trimmed file: lineN must fit its window from step 5. If not,
-   shorten the text and regenerate (do NOT time-stretch the voice). Different
-   voices speak at different speeds: lines that fit with one cloned voice can
-   overflow with another — re-run the fit check for EVERY voice and shorten
-   per voice.
-   Completion: all trimmed durations fit.
+   `ffprobe` each trimmed file: each line must fit its time window (start of the
+   sentence to the next sentence's start), and lines must not overlap. If a line
+   overflows, SHORTEN the translation and regenerate; the voice itself may only be
+   sped up gently (atempo ≤ 1.12, and never above 1.15 — faster sounds rushed and
+   mechanical). Do not let start delays accumulate: bound the drift (delay relative
+   to the source start) to ≤ 0.3 s per line and re-anchor after a long line.
+   Different voices speak at different speeds: re-run the fit check for EVERY
+   voice and shorten per voice.
+   Completion: all trimmed durations fit, no overlaps, drift bounded.
 
-8. **Mix background + cloned lines at the ORIGINAL timestamps.**
+8. **Mix background + native-voice lines at the ORIGINAL timestamps.**
    ```bash
    ffmpeg -y -v error -i INPUT -i "sep/full_audio_(other)_vocals_mel_band_roformer.wav" \
      -i line1_trim.wav -i line2_trim.wav -filter_complex "
@@ -227,6 +267,16 @@ areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,
 
 ## Pitfalls
 
+- **NEVER deliver a cross-lingual clone of the source speaker.** It keeps the
+  source phonetics and ships with a strong foreign accent; users reject it. Use a
+  native target-language reference per speaker (Voice policy). Cross-lingual
+  cloning only on explicit user opt-in, clearly labelled.
+- **NEVER use one voice for a multi-speaker recording.** Identify speakers first
+  (pitch/voice clustering + transcript turn cues) and give each a distinct native
+  voice of matching gender and age.
+- **A phone memo is not a voice actor.** Quiet, noisy or casual samples clone into
+  muffled or flat speech. Prefer clean, expressive narration (professional
+  public-domain readers), 3–10 s, 24 kHz mono, normalised, exact `ref_text`.
 - **Bare `apad` creates an infinite stream.** `amix duration=first` with a padded
   first input then encodes forever (a 30 s clip once produced a 33-hour, 64 MB
   file). ALWAYS bound padding with `apad=whole_dur=N` and/or a final `atrim`.
@@ -241,13 +291,16 @@ areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,
   speech and desync ref_text. All verification and ref-sample transcription =
   raw mlx_whisper CLI only. Conversely, 0 segments from the MAIN pass on a
   music-only clip is a correct "nothing to dub", not an error.
-- **Clone reference must be clean isolated speech**, cut tightly at STT
-  timestamps, with a transcript that matches word-for-word — either from the
-  `(vocals)` stem (original speaker) or from a user-provided sample (native
-  target-language voice, frequently the more natural-sounding choice).
+- **Reference must match its transcript word-for-word** and be in the TARGET
+  language; a wrong or partial `ref_text` silently degrades the clone.
 - **Dub sentences, not Whisper segments.** Segments are pause-based fragments;
   one TTS line per fragment produces gaps mid-thought and clipped phrase endings.
   Group segments into sentences before translating (step 5).
+- **Above atempo ≈ 1.15 speech is audibly rushed.** Shorten the translation and
+  regenerate instead of stretching harder; the old 1.25 ceiling is a defect.
+- **Unbounded drift ruins lip-sync.** Re-anchor each sentence to its source start
+  and keep the cumulative delay ≤ 0.3 s; never let a long line push the whole
+  rest of the timeline.
 - **Hard tail trims clip word endings.** `silenceremove` at -45 dB/0.05 s on the
   tail cuts the decay of the final syllable (observed: «...знаете что» lost the
   final «о»). Use the gentle tail threshold + fade-out from step 7.
@@ -263,7 +316,11 @@ areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,
 ## Verification
 
 - Output duration matches source within 0.1 s; full ffmpeg decode is clean.
+- `voices.json` proves every speaker has a distinct NATIVE target-language
+  reference with exact `ref_text`; no line was synthesized from a cross-lingual
+  clone (unless the user explicitly opted in and the exception is disclosed).
 - Target-language transcription of the output contains exactly the translated lines.
 - Source-language transcription of the `(other)` stem is empty; of the output — no
   coherent source speech.
 - Video stream was copied (ffprobe shows original codec/profile, encode took seconds).
+- No line exceeds atempo 1.15; cumulative drift ≤ 0.3 s; lines don't overlap.
