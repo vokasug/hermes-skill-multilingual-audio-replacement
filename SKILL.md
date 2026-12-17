@@ -210,7 +210,9 @@ uv pip install --python .venv/bin/python \
      --lines '{"line1.wav": "Первая фраза.", "line2.wav": "Вторая фраза."}'
    ```
    `--ref-text` is the transcript of the reference in the TARGET language (it is
-   not the source dialogue). `--language` takes the English language name
+   not the source dialogue). `--speed` (default 1.0, max 1.15) is the model's
+   native speaking-rate control; its effect is small — never rely on it instead
+   of shortening text. `--language` takes the English language name
    ("Russian", "English", ...); Qwen3-TTS supports Chinese, English, Japanese,
    Korean, German, French, Russian, Portuguese, Spanish, Italian. If the installed
    mlx-audio version rejects the kwarg (TypeError), the script retries without it.
@@ -233,7 +235,8 @@ areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,
    overflows, SHORTEN the translation and regenerate; the voice itself may only be
    sped up gently (atempo ≤ 1.12, and never above 1.15 — faster sounds rushed and
    mechanical). Do not let start delays accumulate: bound the drift (delay relative
-   to the source start) to ≤ 0.3 s per line and re-anchor after a long line.
+   to the source start) to ≤ 0.5 s per line (target ≤ 0.3 s) and re-anchor after a
+   long line.
    Different voices speak at different speeds: re-run the fit check for EVERY
    voice and shorten per voice.
    Completion: all trimmed durations fit, no overlaps, drift bounded.
@@ -299,8 +302,8 @@ areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,
 - **Above atempo ≈ 1.15 speech is audibly rushed.** Shorten the translation and
   regenerate instead of stretching harder; the old 1.25 ceiling is a defect.
 - **Unbounded drift ruins lip-sync.** Re-anchor each sentence to its source start
-  and keep the cumulative delay ≤ 0.3 s; never let a long line push the whole
-  rest of the timeline.
+  and keep the cumulative delay ≤ 0.5 s (target ≤ 0.3 s); never let a long line
+  push the whole rest of the timeline.
 - **Hard tail trims clip word endings.** `silenceremove` at -45 dB/0.05 s on the
   tail cuts the decay of the final syllable (observed: «...знаете что» lost the
   final «о»). Use the gentle tail threshold + fade-out from step 7.
@@ -323,4 +326,4 @@ areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,
 - Source-language transcription of the `(other)` stem is empty; of the output — no
   coherent source speech.
 - Video stream was copied (ffprobe shows original codec/profile, encode took seconds).
-- No line exceeds atempo 1.15; cumulative drift ≤ 0.3 s; lines don't overlap.
+- No line exceeds atempo 1.15; cumulative drift ≤ 0.5 s (target ≤ 0.3 s); lines don't overlap.

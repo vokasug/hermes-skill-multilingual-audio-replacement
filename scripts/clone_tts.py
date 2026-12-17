@@ -29,6 +29,8 @@ def main() -> None:
     ap.add_argument("--ref", required=True, help="reference wav (clean voice, 3-10 s)")
     ap.add_argument("--ref-text", required=True, help="exact transcript of the reference")
     ap.add_argument("--language", default=None, help='e.g. "Russian"')
+    ap.add_argument("--speed", type=float, default=1.0,
+                    help="native TTS speaking rate (1.0 = reference pace, <=1.15)")
     ap.add_argument("--lines", required=True,
                     help='JSON object: {"out.wav": "text to speak", ...}')
     args = ap.parse_args()
@@ -42,7 +44,8 @@ def main() -> None:
     print("model loaded", flush=True)
 
     for fname, text in lines.items():
-        kwargs = dict(text=text, ref_audio=args.ref, ref_text=args.ref_text)
+        kwargs = dict(text=text, ref_audio=args.ref, ref_text=args.ref_text,
+                      speed=args.speed)
         if args.language:
             kwargs["language"] = args.language
         try:
