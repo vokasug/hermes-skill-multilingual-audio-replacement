@@ -280,6 +280,13 @@ areverse,silenceremove=start_periods=1:start_threshold=-50dB:start_silence=0.15,
 - **A phone memo is not a voice actor.** Quiet, noisy or casual samples clone into
   muffled or flat speech. Prefer clean, expressive narration (professional
   public-domain readers), 3–10 s, 24 kHz mono, normalised, exact `ref_text`.
+- **Pace is inherited from the reference.** A slow literary reader clones into a
+  slow TTS voice (measured spread ~0.064–0.086 s/char across readers); fast
+  dialogue then needs ~10–25% shorter translations. Measure trimmed duration
+  against each sentence window per voice, assign the fastest voices to the
+  tightest speakers, and shorten text instead of stretching past atempo 1.15.
+- **The `--speed` kwarg is not a fix for a slow reference** (measured: 1.0→1.3
+  changed duration by only ~5%). Re-pick the reference or shorten the text.
 - **Bare `apad` creates an infinite stream.** `amix duration=first` with a padded
   first input then encodes forever (a 30 s clip once produced a 33-hour, 64 MB
   file). ALWAYS bound padding with `apad=whole_dur=N` and/or a final `atrim`.
